@@ -298,6 +298,18 @@ app.use((req, res) => res.status(404).send(v.notFound()));
 app.use((err, req, res, next) => { console.error(err); res.status(500).send("Server error"); });
 
 app.listen(PORT, () => console.log("VYRAIN platform on :" + PORT));
+
+// Keep awake: Render's free plan sleeps after 15 minutes without inbound traffic.
+// Ping our own public address every 10 minutes (Render sets RENDER_EXTERNAL_URL).
+const SELF_URL = process.env.RENDER_EXTERNAL_URL;
+if (SELF_URL) {
+  const ping = () => fetch(SELF_URL + "/healthz", { signal: AbortSignal.timeout(30000) })
+    .then((r) => { if (!r.ok) console.error("Keep-awake ping got " + r.status); })
+    .catch((e) => console.error("Keep-awake ping failed:", e.message));
+  setTimeout(ping, 60 * 1000);
+  setInterval(ping, 10 * 60 * 1000);
+  console.log("Keep-awake ping every 10 minutes");
+}
 (async function connect() {
   if (!process.env.DATABASE_URL) return console.error("DATABASE_URL is not set: add it in Render > Environment");
   for (;;) {
