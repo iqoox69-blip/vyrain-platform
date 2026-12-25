@@ -237,3 +237,5 @@ exports.adminDetail = ({ r, statuses, csrf, saved }) => layout({
 });
 
 exports.notFound = () => layout({ title: "Not found", body: `<div class="card done"><h1>Page not found</h1><a class="btn btn-ghost" href="/dashboard">Go to my requests</a></div>` });
+
+exports.settingUp = () => layout({ title: "Setting up", body: `<div class="card done"><h1>We're setting things up</h1><p class="lead">The VYRAIN client platform will be ready shortly. Please check back soon.</p></div>` });

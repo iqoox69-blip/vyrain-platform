@@ -12,7 +12,7 @@ VYRAIN manages every request from the admin dashboard at /admin.
 ## Environment
 - DATABASE_URL: Postgres connection string
 - ADMIN_PASSWORD: admin login password (set it yourself in the Render dashboard)
-- SESSION_SECRET: long random string for signing login cookies
+- SESSION_SECRET (optional): signing key for login cookies; if unset, one is created and kept in the database
 - SITE_URL: marketing site address (default https://vyrain.onrender.com)
 
 ## Run

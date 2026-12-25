@@ -8,10 +8,11 @@ const v = require("./views");
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+let SESSION_SECRET = process.env.SESSION_SECRET || ""; // else loaded from (or created in) the database
+let ready = false;
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: process.env.DATABASE_URL || undefined,
   ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: false },
 });
 
@@ -44,6 +45,11 @@ async function migrate() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )`);
   await pool.query(`ALTER TABLE requests ADD COLUMN IF NOT EXISTS client_id INTEGER REFERENCES clients(id)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  if (!SESSION_SECRET) {
+    await pool.query(`INSERT INTO settings (key,value) VALUES ('session_secret',$1) ON CONFLICT (key) DO NOTHING`, [crypto.randomBytes(32).toString("hex")]);
+    SESSION_SECRET = (await pool.query(`SELECT value FROM settings WHERE key='session_secret'`)).rows[0].value;
+  }
 }
 
 // ---------- passwords (scrypt) ----------
@@ -147,6 +153,10 @@ app.use((req, res, next) => {
 });
 
 app.get("/healthz", (req, res) => res.send("ok"));
+app.use((req, res, next) => {
+  if (ready || req.path.startsWith("/static")) return next();
+  res.status(503).send(v.settingUp());
+});
 
 // ---------- public: client accounts ----------
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -287,6 +297,11 @@ app.post("/admin/requests/:id", requireAdmin, wrap(async (req, res) => {
 app.use((req, res) => res.status(404).send(v.notFound()));
 app.use((err, req, res, next) => { console.error(err); res.status(500).send("Server error"); });
 
-migrate()
-  .then(() => app.listen(PORT, () => console.log("VYRAIN platform on :" + PORT)))
-  .catch((e) => { console.error("DB migrate failed", e); process.exit(1); });
+app.listen(PORT, () => console.log("VYRAIN platform on :" + PORT));
+(async function connect() {
+  if (!process.env.DATABASE_URL) return console.error("DATABASE_URL is not set: add it in Render > Environment");
+  for (;;) {
+    try { await migrate(); ready = true; return console.log("Database ready"); }
+    catch (e) { console.error("Database not ready:", e.message); await new Promise((r) => setTimeout(r, 15000)); }
+  }
+})();
