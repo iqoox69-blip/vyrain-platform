@@ -9,7 +9,7 @@ const fmt = (d) => new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata
 
 const LOGO = `<svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="currentColor"/><path class="brand-v" d="M24.08 31.99L40.70 63.33L56.52 31.99L51.20 31.99L41.36 51.25L31.23 31.99ZM69.98 31.99L61.43 46.25L55.73 36.41L52.80 42.20L57.64 50.49L57.64 62.21L63.69 62.21L63.69 51.95L75.75 31.99Z"/></svg>`;
 
-function layout({ title, body, admin = false, wide = false, client = null }) {
+function layout({ title, body, admin = false, wide = false, client = null, loggedOut = false }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -27,7 +27,7 @@ function layout({ title, body, admin = false, wide = false, client = null }) {
 <header class="top">
   <div class="wrap ${wide ? "wide" : ""} top-in">
     <a class="brand" href="${admin ? "/admin" : SITE}">${LOGO}<span>VYRAIN</span>${admin ? '<em class="tag">Admin</em>' : ""}</a>
-    ${admin ? `<form method="post" action="/admin/logout"><button class="btn btn-ghost btn-sm" type="submit">Log out</button></form>`
+    ${admin && loggedOut ? "" : admin ? `<form method="post" action="/admin/logout"><button class="btn btn-ghost btn-sm" type="submit">Log out</button></form>`
       : client ? `<nav class="nav"><a class="link" href="/dashboard">My requests</a><form method="post" action="/logout"><button class="btn btn-ghost btn-sm" type="submit">Log out</button></form></nav>`
       : `<a class="link" href="${SITE}">Back to website</a>`}
   </div>
@@ -154,6 +154,7 @@ exports.clientRequest = ({ client, r }) => layout({
 exports.adminLogin = ({ error }) => layout({
   title: "Admin login",
   admin: true,
+  loggedOut: true,
   body: `
   <div class="card narrow">
     <h1>Admin login</h1>
