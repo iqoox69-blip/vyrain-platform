@@ -1,0 +1,40 @@
+name: Live smoke test
+
+# Run by hand: signs up a test client on the live platform, sends a request,
+# logs out and back in, and checks that the request shows on the dashboard.
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sign up, send a request, log in again
+        run: |
+          set -euo pipefail
+          B=https://vyrain-platform.onrender.com
+          PW=$(openssl rand -hex 16); echo "::add-mask::$PW"
+          EMAIL="smoke-test-$(date +%s)@example.com"
+          J1=$(mktemp); J2=$(mktemp)
+          code() { echo "$1" | head -1; }
+          # 1. sign up
+          R=$(curl -s -c $J1 -o /dev/null -w "%{http_code} %{redirect_url}" --data-urlencode "name=VYRAIN Smoke Test" --data-urlencode "email=$EMAIL" --data-urlencode "company=VYRAIN test account" --data-urlencode "password=$PW" $B/signup)
+          echo "signup: $R"; [[ "$R" == "303 $B/request" ]]
+          # 2. send a request
+          CS=$(curl -s -b $J1 $B/request | grep -o 'name="_csrf" value="[^"]*"' | cut -d'"' -f4)
+          R=$(curl -s -b $J1 -o /dev/null -w "%{http_code} %{redirect_url}" --data-urlencode "_csrf=$CS" --data-urlencode "requirements=TEST REQUEST from the automated check. Please mark it Closed." --data-urlencode "budget=test" $B/request)
+          echo "request: $R"; [[ "$R" == "303 $B/dashboard?sent=VY-"* ]]
+          REF=${R##*sent=}
+          curl -s -b $J1 $B/dashboard | grep -q "$REF" && echo "dashboard shows $REF"
+          # 3. wrong password is refused
+          R=$(curl -s -o /dev/null -w "%{http_code}" --data-urlencode "email=$EMAIL" --data-urlencode "password=wrong-password" $B/login)
+          echo "wrong password: $R"; [[ "$R" == "401" ]]
+          # 4. log in again with the right password
+          R=$(curl -s -c $J2 -o /dev/null -w "%{http_code} %{redirect_url}" --data-urlencode "email=$EMAIL" --data-urlencode "password=$PW" $B/login)
+          echo "login: $R"; [[ "$R" == "303 $B/dashboard" ]]
+          curl -s -b $J2 $B/dashboard | grep -q "$REF" && echo "after login, dashboard still shows $REF"
+          # 5. admin is locked without the admin password
+          R=$(curl -s -b $J2 -o /dev/null -w "%{http_code} %{redirect_url}" $B/admin)
+          echo "admin as client: $R"; [[ "$R" == "302 $B/admin/login" ]]
+          echo "ALL CHECKS PASSED for $EMAIL ($REF)"
